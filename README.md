@@ -227,23 +227,32 @@ zapret (GPL, см. `zapret/LICENSES.txt`) с полезными грузами �
 Fake-пакеты (TLS/QUIC/STUN/Discord) генерируются собственным скриптом
 `tools/zapret/gen_payloads.py` (детерминированно), часть — скопирована
 байт-в-байт из проверенных пакетов сообщества (хэши в
-`zapret/VERSION.txt`), списки доменов и сами стратегии — собственные.
+`zapret/VERSION.txt`), списки доменов и правила профилей —
+собственные, а сами стратегии собраны из задокументированных опций
+winws (часть — профиль-в-профиль реплики пакета сообщества, см. ниже).
 
 - **ЛКМ** — включить/выключить обход по сохранённой стратегии; если
   стратегии ещё нет — запускается автоподбор. Сохранённая стратегия
   стартует мгновенно, но сразу проверяется пробами: при провале
   автоподбор продолжается сам (лампа не врёт зелёным).
 - **ПКМ** — подобрать стратегию заново.
-- Автоподбор прогоняет 16 стратегий (`combo`, `alt11`, `alt13`, `alt2`,
-  `autotls`, `badseq`, `syndata` — реплики рабочих конфигураций
-  zapret-discord(-youtube) 1.10.4 (20.10.2026), профиль-в-профиль, включая
-  их эталонные fake-пакеты; `alt2`/`autotls`/`badseq`/`syndata` добавлены
-  в 2.4.4 под инцидент Discord 08-10.11.2026: seqovl 652, автогенерация
-  фейка из реального ClientHello, badseq и SYN-данные; ещё 9 собственных
-  (`general`, `fake`, `multisplit`, `disorder`, `disorder-fake`,
-  `hostfakesplit`, `fakedsplit`, `headsplit`, `repeats` — комбинации
-  задокументированных опций winws, каждая проверена штатным
-  `winws --dry-run`)): winws стартует, идут data-пробы Discord/YouTube
+- Автоподбор прогоняет 30 стратегий (`combo`, `alt11`, `alt13`, `alt2`,
+  `autotls`, `badseq`, `syndata`, `alt3`, `alt6`, `alt7`, `alt8`, `alt10`,
+  `alt12`, `general-alt`, `exp`, `faketls-auto`, `simplefake`,
+  `simplefake-alt`, `autotls-fake2`, `autotls-fake3` — 21 реплика рабочих
+  конфигураций zapret-discord(-youtube) 1.10.4 (20.10.2026), профиль-в-
+  профиль, включая их эталонные fake-пакеты: в 2.4.4 добавлены
+  `alt2`/`autotls`/`badseq`/`syndata` под инцидент Discord 08-10.11.2026
+  (seqovl 652, автогенерация фейка из реального ClientHello, badseq и
+  SYN-данные), в 2.4.10 — варианты под SNI-блокировку YouTube
+  (`alt8`/`alt10`/`alt12`/`simplefake-alt2`/`autotls-fake2`/
+  `autotls-fake3`), в 2.4.11 — остальные восемь батников 1.10.4
+  (`general-alt`, `alt3`, `alt6`, `alt7`, `exp`, `faketls-auto`,
+  `simplefake`, `simplefake-alt`); ещё 9 собственных (`general`, `fake`,
+  `multisplit`, `disorder`, `disorder-fake`, `hostfakesplit`,
+  `fakedsplit`, `headsplit`, `repeats` — комбинации задокументированных
+  опций winws, каждая проверена штатным `winws --dry-run`)): winws
+  стартует, идут data-пробы Discord/YouTube
   (не TCP-хендшейк — заглушка соединения даёт ложный успех), первая
   сработавшая стратегия сохраняется в `state.json` (`zapretStrategy`) и
   остаётся работать. Если блокировок не видно — берётся базовая `combo`.

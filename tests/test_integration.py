@@ -1472,11 +1472,13 @@ class TestZapret:
             return bool(self.started)
 
     def test_presets_packaged_and_valid(self):
-        """22 собственных стратегии (наши комбинации задокументированных
+        """30 собственных стратегии (наши комбинации задокументированных
         опций winws; 2.4.2: combo, alt11, alt13 - реплики пакета 1.10.4;
         2.4.4: alt2, autotls, badseq, syndata - реплики ALT2/ALT4/ALT5/
         FAKE TLS AUTO ALT3 того же пакета; 2.4.10: alt8, alt10, alt12,
         simplefake-alt2, autotls-fake2/3 - новые варианты 1.10.2;
+        2.4.11: general-alt, alt3, alt6, alt7, exp, faketls-auto,
+        simplefake, simplefake-alt - остальные батники 1.10.4;
         остальные 9 - наши): имена уникальны, combo первая, аргументы
         целые, winws и все упомянутые файлы запакованы (лежат на диске)."""
         from vpn_launcher.core.zapret import (
@@ -1489,7 +1491,7 @@ class TestZapret:
         from vpn_launcher.core.zapret_presets import PRESETS
 
         names = preset_names()
-        assert len(names) == 22 and len(set(names)) == 22
+        assert len(names) == 30 and len(set(names)) == 30
         assert names[0] == "combo"
         assert WINWS.exists()
         assert (BIN_DIR / "WinDivert64.sys").exists()
@@ -1521,7 +1523,9 @@ class TestZapret:
         наследования нет). v3: у combo 7 профилей (реплика рабочей
         конфигурации: QUIC, голос, медиа, гугл, основной, 2x ipset);
         2.4.2: то же у alt11/alt13 (реплики пакета 1.10.4); 2.4.4: то же
-        у alt2/autotls/badseq. syndata - 5 профилей и НАМЕРЕННО без
+        у alt2/autotls/badseq; 2.4.11: то же у восьми стратегий из
+        1.10.4 (general-alt, alt3, alt6, alt7, exp, faketls-auto,
+        simplefake, simplefake-alt). syndata - 5 профилей и НАМЕРЕННО без
         хостлистов в TCP-профиле (ловит весь IPv4 TCP по SYN)."""
         from vpn_launcher.core.zapret_presets import PRESETS
 
@@ -1530,6 +1534,9 @@ class TestZapret:
             # 2.4.10: новые стратегии тоже собраны через _suite (7 профилей)
             "alt8", "alt10", "alt12", "simplefake-alt2",
             "autotls-fake2", "autotls-fake3",
+            # 2.4.11: порт остальных батников 1.10.4 - тоже _suite
+            "general-alt", "alt3", "alt6", "alt7", "exp", "faketls-auto",
+            "simplefake", "simplefake-alt",
         }
         for preset in PRESETS:
             profiles: list[list[str]] = [[]]
@@ -1791,6 +1798,111 @@ class TestZapret:
         assert "--dpi-desync-split-seqovl=681" in main_af3
         assert "--dpi-desync-badseq-increment=10000000" in main_af3
         assert "--dpi-desync-fake-tls-mod=rnd,dupsid,sni=www.google.com" in main_af3
+
+    def test_release_2_4_11_new_presets(self):
+        """2.4.11 (02.12.2026): порт остальных восьми батников пакета
+        zapret-discord-youtube 1.10.4 на старом winws-синтаксисе
+        (совместим с нашим bol-van v72.13; релиз 2.0.0-rc2 не брался -
+        там ядро winws2 + Lua). Проверяем отличительную механику каждой
+        стратегии, ради которой она добавлена."""
+        from vpn_launcher.core.zapret import preset_names
+        from vpn_launcher.core.zapret_presets import PRESETS
+
+        names = preset_names()
+        for name in (
+            "general-alt", "alt3", "alt6", "alt7", "exp",
+            "faketls-auto", "simplefake", "simplefake-alt",
+        ):
+            assert name in names, name
+        # новые стратегии встали перед alt11/alt13 и не разорвали пару
+        assert names.index("alt13") == names.index("alt11") + 1
+        assert names[-1] == "syndata"
+        by_name = {p["name"]: p["args"] for p in PRESETS}
+
+        def profiles_of(name: str) -> list[list[str]]:
+            profs: list[list[str]] = [[]]
+            for a in by_name[name]:
+                if a == "--new":
+                    profs.append([])
+                else:
+                    profs[-1].append(a)
+            return profs
+
+        # general-alt: fake+fakedsplit, нулевой паттерн, stun+google фейки
+        main_ga = profiles_of("general-alt")[4]
+        assert "--dpi-desync=fake,fakedsplit" in main_ga
+        assert "--dpi-desync-fakedsplit-pattern=0x00" in main_ga
+        assert "--dpi-desync-fake-tls=+0@{BIN}stun.bin" in main_ga
+        assert (
+            "--dpi-desync-fake-tls=+0@{BIN}tls_clienthello_www_google_com.bin"
+            in main_ga
+        )
+        assert (
+            "--dpi-desync-fake-http=+0@{BIN}tls_clienthello_www_sferum_ru.bin"
+            in main_ga
+        )
+
+        # alt3: hostfakesplit с разным хостом - гугл www.google.com, осн. ya.ru
+        google3 = profiles_of("alt3")[3]
+        assert (
+            "--dpi-desync-hostfakesplit-mod=host=www.google.com,altorder=1"
+            in google3
+        )
+        main3 = profiles_of("alt3")[4]
+        assert "--dpi-desync-hostfakesplit-mod=host=ya.ru,altorder=1" in main3
+        assert not any(a.startswith("--dpi-desync-fake-tls=") for a in main3)
+
+        # alt6: чистый multisplit 681 - фейков нет вообще
+        main6 = profiles_of("alt6")[4]
+        assert "--dpi-desync=multisplit" in main6
+        assert "--dpi-desync-split-seqovl=681" in main6
+        assert not any(a.startswith("--dpi-desync-fake") for a in main6)
+
+        # alt7: дробление по маркеру sniext+1, ipset-TCP на простом syndata
+        main7 = profiles_of("alt7")[4]
+        assert "--dpi-desync-split-pos=2,sniext+1" in main7
+        assert "--dpi-desync-split-seqovl=679" in main7
+        assert "--dpi-desync=syndata" in profiles_of("alt7")[6]
+
+        # exp: голос на неизвестный протокол, гугл hostfakesplit, осн. 480
+        voice_exp = profiles_of("exp")[1]
+        assert "--filter-l7=discord,stun,unknown" in voice_exp
+        assert "--dpi-desync-any-protocol=1" in voice_exp
+        assert "--dpi-desync-cutoff=n4" in voice_exp
+        assert "--dpi-desync=hostfakesplit" in profiles_of("exp")[3]
+        main_exp = profiles_of("exp")[4]
+        assert "--dpi-desync-split-seqovl=480" in main_exp
+        assert "--dpi-desync-split-seqovl-pattern=+0@{BIN}stun2.bin" in main_exp
+        assert (
+            "--hostlist-exclude-domains=fonts.googleapis.com"
+            in profiles_of("exp")[6]
+        )
+
+        # faketls-auto: два фейка TLS разом (0x00000000 и стандартный «!»)
+        main_fta = profiles_of("faketls-auto")[4]
+        assert "--dpi-desync=fake,multidisorder" in main_fta
+        assert "--dpi-desync-fake-tls=0x00000000" in main_fta
+        assert "--dpi-desync-fake-tls=!" in main_fta
+        assert (
+            "--dpi-desync-fake-http=+0@{BIN}tls_clienthello_www_sferum_ru.bin"
+            in main_fta
+        )
+
+        # simplefake: медиа/основной на fake с ts, гугл - hostfakesplit
+        assert "--dpi-desync=hostfakesplit" in profiles_of("simplefake")[3]
+        main_sf = profiles_of("simplefake")[4]
+        assert "--dpi-desync=fake" in main_sf
+        assert "--dpi-desync-fooling=ts" in main_sf
+
+        # simplefake-alt: badseq-increment=2, но фейк из .bin, не автогенерация
+        main_sfa = profiles_of("simplefake-alt")[4]
+        assert "--dpi-desync-fooling=badseq" in main_sfa
+        assert "--dpi-desync-badseq-increment=2" in main_sfa
+        assert (
+            "--dpi-desync-fake-tls=+0@{BIN}tls_clienthello_www_google_com.bin"
+            in main_sfa
+        )
+        assert "--dpi-desync-fake-tls=+0@{BIN}stun2.bin" in main_sfa
 
     def test_payloads_shape(self):
         """Наши fake-пакеты: TLS-запись, QUIC Initial ровно 1200, STUN 100,

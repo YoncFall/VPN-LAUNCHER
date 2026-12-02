@@ -57,6 +57,30 @@ v7 (24.11.2026) - НОВЫЕ АЛГОРИТМЫ ПОД SNI-БЛОКИРОВКУ 
   simplefake-alt2 (stun2+max.ru) и autotls-fake2/3 (фейк из реального
   ClientHello). Они добавлены в PRESETS после badseq.
 
+v8 (02.12.2026) - ПОРТ ОСТАЛЬНЫХ СТРАТЕГИЙ ПАКЕТА 1.10.4:
+  Из zapret-discord-youtube 1.10.4 перенесены последние восемь батников,
+  которых не было в PRESETS (все на старом winws-синтаксисе, он совместим
+  с нашим бинарём bol-van v72.13, см. zapret/VERSION.txt):
+    general-alt - fake+fakedsplit с нулевым паттерном и fooling=ts;
+    alt3        - fake+hostfakesplit: гугл/медиа под www.google.com,
+                  основной список под ya.ru (fake-tls-mod + altorder=1);
+    alt6        - чистый multisplit с наложением 681, без фейков;
+    alt7        - multisplit по маркеру split-pos=2,sniext+1 (наложение
+                  679), ipset-профили на простом syndata;
+    exp         - профиль «неизвестного» протокола: голос/STUN на
+                  filter-l7=discord,stun,unknown + any-protocol, QUIC с
+                  repeats=11, гугл на hostfakesplit, основной на наложении
+                  480 с STUN-паттерном, исключение fonts.googleapis.com;
+    faketls-auto- fake+multidisorder, два фейка TLS разом (0x00000000 и
+                  стандартный «!») - вариант disorder-fake из эталона;
+    simplefake   - fake с fooling=ts, гугл-группа на hostfakesplit;
+    simplefake-alt - fake с badseq-increment=2 и ФАЙЛОВЫМ фейком (alt8
+                  берёт фейк из реального пакета, этот - из .bin google).
+  Релиз 2.0.0-rc2 того же пакета (28.11.2026) НЕ брался: там новое ядро
+  winws2.exe и Lua-скрипты (--lua-desync/--blob/--template), наш winws их
+  не понимает. GameFilter-профили по-прежнему не переносятся (игры идут
+  через VPN/sing-box), новых fake-файлов не потребовалось.
+
 v4 (12.10.2026) - ФИКС ДЕМОК ЭКРАНА (Discord, ошибка 1007):
   Часть демонстраций экрана не грузилась с combo, хотя ALT9 грузил.
   Два расхождения с эталоном найдены и выровнены: (1) fake-файлы были
@@ -634,12 +658,19 @@ def _suite(
     google: tuple[str, ...],
     main: tuple[str, ...],
     google_ipid: bool = True,
+    voice_l7: str = "discord,stun",
+    ipset_tcp: tuple[str, ...] | None = None,
+    ipset_tcp_extra: tuple[str, ...] = (),
 ) -> list[str]:
     """Семь самодостаточных профилей как у combo/alt11/alt13.
 
     Нужен, чтобы новые стратегии повторяли структуру исходных батников
     1.10.4 (QUIC, голос, медиа-альт-порты, google-группа, основной список,
     два ipset-профиля), а не только TLS-профиль.
+
+    v8 (02.12.2026): голос/STUN в exp ловится с другим L7-списком
+    (voice_l7), а у alt7/exp ipset-TCP-профиль отличается от основного
+    (ipset_tcp) и может нести дополнительное исключение (ipset_tcp_extra).
     """
     return [
         f"--comment=vpl-{name}",
@@ -653,7 +684,7 @@ def _suite(
         # 2. Discord-голос / STUN
         "--new",
         "--filter-udp=19294-19344,50000-50100",
-        "--filter-l7=discord,stun",
+        f"--filter-l7={voice_l7}",
         *voice,
         # 3. discord.media на альт-портах
         "--new",
@@ -684,7 +715,8 @@ def _suite(
         "--filter-tcp=80,443,8443",
         "--ipset={LISTS}ipset-all.txt",
         *_EXCL_IPSET,
-        *main,
+        *ipset_tcp_extra,
+        *(ipset_tcp if ipset_tcp is not None else main),
     ]
 
 
@@ -931,6 +963,323 @@ def _autotls_fake3_chain() -> list[str]:
     )
 
 
+# --- v8 (02.12.2026): порт остальных батников пакета 1.10.4 ------------------
+# Источник аргументов - сами батники zapret-discord-youtube 1.10.4 (старый
+# winws-синтаксис, понимается нашим bol-van v72.13). Перенесены все восемь
+# стратегий пакета, которых не было в PRESETS. Новые fake-файлы не нужны -
+# берутся уже имеющиеся (хэши в zapret/VERSION.txt). GameFilter-профили
+# (игры) по-прежнему не переносятся: игры идут через sing-box.
+
+# ALT7: ipset-TCP-профиль на ОДНИХ SYN-данных - в эталоне без
+# переупорядочивания, в отличие от ALT5 (syndata,multidisorder)
+_SYNDATA_PLAIN = ("--dpi-desync=syndata",)
+
+
+def _tls_general_alt() -> tuple[str, ...]:
+    """general (ALT): fake+fakedsplit, нулевой паттерн, fooling=ts."""
+    return (
+        "--dpi-desync=fake,fakedsplit",
+        "--dpi-desync-repeats=6",
+        "--dpi-desync-fooling=ts",
+        "--dpi-desync-fakedsplit-pattern=0x00",
+        f"--dpi-desync-fake-tls={_FAKE_GGLE}",
+    )
+
+
+def _tls_general_alt_main() -> tuple[str, ...]:
+    """Основной профиль general (ALT): stun + google фейки, fake-http."""
+    return (
+        "--dpi-desync=fake,fakedsplit",
+        "--dpi-desync-repeats=6",
+        "--dpi-desync-fooling=ts",
+        "--dpi-desync-fakedsplit-pattern=0x00",
+        f"--dpi-desync-fake-tls={_FAKE_STUN}",
+        f"--dpi-desync-fake-tls={_FAKE_GGLE}",
+        f"--dpi-desync-fake-http={_FAKE_SFERUM}",
+    )
+
+
+def _tls_alt3_google() -> tuple[str, ...]:
+    """ALT3: fake+hostfakesplit под www.google.com (гугл/медиа)."""
+    return (
+        "--dpi-desync=fake,hostfakesplit",
+        "--dpi-desync-fake-tls-mod=rnd,dupsid,sni=www.google.com",
+        "--dpi-desync-hostfakesplit-mod=host=www.google.com,altorder=1",
+        "--dpi-desync-fooling=ts",
+    )
+
+
+def _tls_alt3_main() -> tuple[str, ...]:
+    """Основной профиль ALT3: тот же приём, но хост ya.ru + fake-http."""
+    return (
+        "--dpi-desync=fake,hostfakesplit",
+        "--dpi-desync-fake-tls-mod=rnd,dupsid,sni=ya.ru",
+        "--dpi-desync-hostfakesplit-mod=host=ya.ru,altorder=1",
+        "--dpi-desync-fooling=ts",
+        f"--dpi-desync-fake-http={_FAKE_SFERUM}",
+    )
+
+
+def _tls_alt6() -> tuple[str, ...]:
+    """ALT6: чистый multisplit с наложением 681 - фейков нет вообще."""
+    return (
+        "--dpi-desync=multisplit",
+        "--dpi-desync-split-seqovl=681",
+        "--dpi-desync-split-pos=1",
+        f"--dpi-desync-split-seqovl-pattern={_FAKE_GGLE}",
+    )
+
+
+def _tls_alt7() -> tuple[str, ...]:
+    """ALT7: split по маркеру sniext+1 с наложением 679.
+
+    split-pos=2,sniext+1 - дробление в начале поля SNI расширения TLS:
+    DPI режет ровно там, где начинается домен, не разбирая остальное."""
+    return (
+        "--dpi-desync=multisplit",
+        "--dpi-desync-split-pos=2,sniext+1",
+        "--dpi-desync-split-seqovl=679",
+        f"--dpi-desync-split-seqovl-pattern={_FAKE_GGLE}",
+    )
+
+
+# EXP: голос/STUN с фейками для НЕИЗВЕСТНОГО протокола - any-protocol
+# разрешает вмешиваться в любой непустой пакет, cutoff обрезает по номеру
+_VOICE_TECH_EXP = (
+    "--dpi-desync=fake",
+    "--dpi-desync-any-protocol=1",
+    f"--dpi-desync-fake-discord={_FAKE_QUIC}",
+    f"--dpi-desync-fake-discord={_FAKE_DISCORD}",
+    f"--dpi-desync-fake-stun={_FAKE_DISCORD}",
+    f"--dpi-desync-fake-unknown-udp={_FAKE_QUIC}",
+    f"--dpi-desync-fake-unknown-udp={_FAKE_DISCORD}",
+    "--dpi-desync-repeats=4",
+    "--dpi-desync-cutoff=n4",
+)
+
+
+def _tls_exp_media() -> tuple[str, ...]:
+    """EXP: fake+multisplit, наложение 681 с фейком google (как в ALT11)."""
+    return (
+        "--dpi-desync=fake,multisplit",
+        "--dpi-desync-split-seqovl=681",
+        "--dpi-desync-split-pos=1",
+        "--dpi-desync-fooling=ts",
+        "--dpi-desync-repeats=8",
+        f"--dpi-desync-split-seqovl-pattern={_FAKE_GGLE}",
+        f"--dpi-desync-fake-tls={_FAKE_GGLE}",
+    )
+
+
+def _tls_exp_google() -> tuple[str, ...]:
+    """EXP: гугл-группа обычным hostfakesplit под www.google.com."""
+    return (
+        "--dpi-desync=hostfakesplit",
+        "--dpi-desync-fooling=ts",
+        "--dpi-desync-hostfakesplit-mod=host=www.google.com",
+    )
+
+
+def _tls_exp_main() -> tuple[str, ...]:
+    """EXP: наложение 480 на STUN-паттерн, фейки sferum.ru."""
+    return (
+        "--dpi-desync=fake,multisplit",
+        "--dpi-desync-split-seqovl=480",
+        "--dpi-desync-split-pos=1",
+        "--dpi-desync-fooling=ts",
+        "--dpi-desync-repeats=4",
+        f"--dpi-desync-split-seqovl-pattern={_FAKE_STUN2}",
+        f"--dpi-desync-fake-tls={_FAKE_SFERUM}",
+        f"--dpi-desync-fake-http={_FAKE_SFERUM}",
+    )
+
+
+def _tls_faketls_auto() -> tuple[str, ...]:
+    """FAKE TLS AUTO: fake+multidisorder, два фейка TLS разом."""
+    return (
+        "--dpi-desync=fake,multidisorder",
+        "--dpi-desync-split-pos=1,midsld",
+        "--dpi-desync-repeats=11",
+        "--dpi-desync-fooling=badseq",
+        "--dpi-desync-fake-tls=0x00000000",
+        "--dpi-desync-fake-tls=!",
+        "--dpi-desync-fake-tls-mod=rnd,dupsid,sni=www.google.com",
+    )
+
+
+def _tls_simplefake() -> tuple[str, ...]:
+    """SIMPLE FAKE: обычный fake с fooling=ts и фейком google-ClientHello."""
+    return (
+        "--dpi-desync=fake",
+        "--dpi-desync-repeats=6",
+        "--dpi-desync-fooling=ts",
+        f"--dpi-desync-fake-tls={_FAKE_GGLE}",
+    )
+
+
+def _tls_simplefake_google() -> tuple[str, ...]:
+    """SIMPLE FAKE: гугл-группа уходит hostfakesplit'ом (www.google.com)."""
+    return (
+        "--dpi-desync=hostfakesplit",
+        "--dpi-desync-fooling=ts",
+        "--dpi-desync-hostfakesplit-mod=host=www.google.com",
+    )
+
+
+def _tls_simplefake_alt() -> tuple[str, ...]:
+    """SIMPLE FAKE ALT: badseq-increment=2 с ФАЙЛОВЫМ фейком google.
+
+    alt8 делает то же, но берёт фейк из реального пакета (fake-tls-mod);
+    здесь, как в эталоне, - готовый ClientHello из .bin."""
+    return (
+        "--dpi-desync=fake",
+        "--dpi-desync-repeats=6",
+        "--dpi-desync-fooling=badseq",
+        "--dpi-desync-badseq-increment=2",
+        f"--dpi-desync-fake-tls={_FAKE_GGLE}",
+    )
+
+
+def _tls_simplefake_alt_main() -> tuple[str, ...]:
+    """Основной профиль SIMPLE FAKE ALT: stun2 + google + fake-http."""
+    return (
+        "--dpi-desync=fake",
+        "--dpi-desync-repeats=6",
+        "--dpi-desync-fooling=badseq",
+        "--dpi-desync-badseq-increment=2",
+        f"--dpi-desync-fake-tls={_FAKE_STUN2}",
+        f"--dpi-desync-fake-tls={_FAKE_GGLE}",
+        f"--dpi-desync-fake-http={_FAKE_SFERUM}",
+    )
+
+
+def _general_alt_chain() -> list[str]:
+    """general-alt = реплика «general (ALT)» пакета 1.10.4 (7 профилей).
+
+    fake+fakedsplit с нулевым паттерном: фейковый ClientHello google.com
+    уходит перед дроблением, остальные сегменты портятся байтами 0x00."""
+    return _suite(
+        "general-alt",
+        quic=_QUIC_TECH_COMBO,
+        voice=_VOICE_TECH_COMBO,
+        media=_tls_general_alt(),
+        google=_tls_general_alt(),
+        main=_tls_general_alt_main(),
+    )
+
+
+def _alt3_chain() -> list[str]:
+    """alt3 = реплика «general (ALT3)» пакета 1.10.4 (7 профилей).
+
+    hostfakesplit с подменой хоста: у гугл/медиа-группы www.google.com, у
+    основного списка ya.ru - DPI видит безобидный SNI, реальный уходит
+    следом целым (в combo то же, но с ozon.ru и md5sig)."""
+    return _suite(
+        "alt3",
+        quic=_QUIC_TECH_COMBO,
+        voice=_VOICE_TECH_COMBO,
+        media=_tls_alt3_google(),
+        google=_tls_alt3_google(),
+        main=_tls_alt3_main(),
+    )
+
+
+def _alt6_chain() -> list[str]:
+    """alt6 = реплика «general (ALT6)» пакета 1.10.4 (7 профилей).
+
+    Наложение последовательностей 681 без единого фейка: DPI собирает
+    наложенные байты в мусор, сервер получает оригинал."""
+    return _suite(
+        "alt6",
+        quic=_QUIC_TECH_COMBO,
+        voice=_VOICE_TECH_COMBO,
+        media=_tls_alt6(),
+        google=_tls_alt6(),
+        main=_tls_alt6(),
+    )
+
+
+def _alt7_chain() -> list[str]:
+    """alt7 = реплика «general (ALT7)» пакета 1.10.4 (7 профилей).
+
+    Дробление по маркеру sniext+1 (вместо абсолютной позиции) - срабатывает
+    на любом ClientHello, а не только на пакете нужной длины; ipset-профили
+    на простом syndata, как в эталоне."""
+    return _suite(
+        "alt7",
+        quic=_QUIC_TECH_COMBO,
+        voice=_VOICE_TECH_COMBO,
+        media=_tls_alt7(),
+        google=_tls_alt7(),
+        main=_tls_alt7(),
+        ipset_tcp=_SYNDATA_PLAIN,
+    )
+
+
+def _exp_chain() -> list[str]:
+    """exp = реплика «general (EXP)» пакета 1.10.4 (7 профилей).
+
+    Единственная стратегия пакета с обработкой НЕИЗВЕСТНОГО протокола:
+    голос/STUN ловится filter-l7=discord,stun,unknown и любым непустым
+    пакетом (any-protocol), QUIC - с repeats=11, гугл - hostfakesplit,
+    основной - наложением 480 на STUN-паттерн. В ipset-TCP-профиле
+    исключён fonts.googleapis.com (как в эталоне)."""
+    return _suite(
+        "exp",
+        quic=_QUIC_TECH_ALT,
+        voice=_VOICE_TECH_EXP,
+        media=_tls_exp_media(),
+        google=_tls_exp_google(),
+        main=_tls_exp_main(),
+        voice_l7="discord,stun,unknown",
+        ipset_tcp_extra=("--hostlist-exclude-domains=fonts.googleapis.com",),
+    )
+
+
+def _faketls_auto_chain() -> list[str]:
+    """faketls-auto = реплика «general (FAKE TLS AUTO)» пакета 1.10.4.
+
+    Тот же приём, что у нашей disorder-fake, но с ДВУМЯ фейками TLS разом
+    (4 нулевых байта и стандартный «!»): DPI получает два отпечатка."""
+    main = _tls_faketls_auto() + (f"--dpi-desync-fake-http={_FAKE_SFERUM}",)
+    return _suite(
+        "faketls-auto",
+        quic=_QUIC_TECH_ALT,
+        voice=_VOICE_TECH_COMBO,
+        media=_tls_faketls_auto(),
+        google=_tls_faketls_auto(),
+        main=main,
+    )
+
+
+def _simplefake_chain() -> list[str]:
+    """simplefake = реплика «general (SIMPLE FAKE)» пакета 1.10.4.
+
+    Простейшая связка: фейк с ts на медиа/основном списке, а гугл-группа -
+    hostfakesplit под www.google.com."""
+    main = _tls_simplefake() + (f"--dpi-desync-fake-http={_FAKE_SFERUM}",)
+    return _suite(
+        "simplefake",
+        quic=_QUIC_TECH_COMBO,
+        voice=_VOICE_TECH_COMBO,
+        media=_tls_simplefake(),
+        google=_tls_simplefake_google(),
+        main=main,
+    )
+
+
+def _simplefake_alt_chain() -> list[str]:
+    """simplefake-alt = реплика «general (SIMPLE FAKE ALT)» 1.10.4."""
+    return _suite(
+        "simplefake-alt",
+        quic=_QUIC_TECH_COMBO,
+        voice=_VOICE_TECH_COMBO,
+        media=_tls_simplefake_alt(),
+        google=_tls_simplefake_alt(),
+        main=_tls_simplefake_alt_main(),
+    )
+
+
 PRESETS: list[dict] = [
     {"name": "combo",         "args": _combo_chain()},
     {"name": "alt2",          "args": _alt2_chain()},
@@ -943,6 +1292,15 @@ PRESETS: list[dict] = [
     {"name": "simplefake-alt2", "args": _simplefake_alt2_chain()},
     {"name": "autotls-fake2", "args": _autotls_fake2_chain()},
     {"name": "autotls-fake3", "args": _autotls_fake3_chain()},
+    # v8 (02.12.2026): порт остальных батников пакета 1.10.4
+    {"name": "general-alt",  "args": _general_alt_chain()},
+    {"name": "alt3",         "args": _alt3_chain()},
+    {"name": "alt6",         "args": _alt6_chain()},
+    {"name": "alt7",         "args": _alt7_chain()},
+    {"name": "exp",          "args": _exp_chain()},
+    {"name": "faketls-auto", "args": _faketls_auto_chain()},
+    {"name": "simplefake",   "args": _simplefake_chain()},
+    {"name": "simplefake-alt", "args": _simplefake_alt_chain()},
     {"name": "alt11",         "args": _alt11_chain()},
     {"name": "alt13",         "args": _alt13_chain()},
     {"name": "general",       "args": _chain("general", _tls_seqovl())},
