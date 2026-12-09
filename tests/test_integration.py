@@ -2386,6 +2386,77 @@ class TestZapret:
         assert ctl.start("combo") is False
         assert "already running" in ctl.last_error
 
+    def test_controller_reports_windivert_busy(
+        self, monkeypatch, tmp_path
+    ):
+        """2.4.13 (10.12): WinDivert занят другим драйвером (OpenNetLimit и
+        т.п.) - winws падает с кодом 10. Пользователь должен увидеть
+        понятную причину, а не сырую строку winws.log; одна повторная
+        попытка - на случай, если драйвер освобождается с задержкой."""
+        from vpn_launcher.core import zapret as zmod
+
+        class _DeadProc:
+            pid = 4242
+
+            def poll(self):
+                return 10
+
+            def terminate(self):
+                pass
+
+        spawns: list = []
+        monkeypatch.setattr(zmod, "ZAPRET_DIR", tmp_path)
+        monkeypatch.setattr(
+            zmod.subprocess, "Popen",
+            lambda *a, **k: spawns.append(1) or _DeadProc(),
+        )
+        monkeypatch.setattr(zmod.time, "sleep", lambda s: None)
+        monkeypatch.setattr(
+            zmod, "_winws_tail",
+            lambda: ("windivert: error opening filter: The object is "
+                     "referenced by other objects so cannot be deleted."),
+        )
+        ctl = zmod.ZapretController()
+        assert ctl.start("combo") is False
+        assert len(spawns) == 2, "должна быть ровно одна повторная попытка"
+        assert "WinDivert" in ctl.last_error
+        assert "перезагруз" in ctl.last_error.lower()
+
+    def test_autotest_aborts_on_windivert_busy(self, monkeypatch):
+        """2.4.13: если winws не встал из-за WinDivert, не перебираем все 35
+        стратегий - сразу сообщаем причину (иначе пользователь ждал минуты
+        и получал ложное «похоже на блокировку по IP/DNS»)."""
+        from vpn_launcher.core import zapret as zmod
+
+        class _Ctl:
+            def __init__(self):
+                self.started: list[str] = []
+                self.last_error = ""
+
+            def start(self, name):
+                self.started.append(name)
+                self.last_error = zmod._WINDIVERT_BUSY_HINT
+                return False
+
+            def stop(self):
+                pass
+
+            def running(self):
+                return False
+
+        monkeypatch.setattr(
+            zmod, "foreign_winws_running", lambda own_pid=None: False
+        )
+        probes: list = []
+        ctl = _Ctl()
+        name, msg = zmod.run_autotest(
+            ctl, probe_fn=lambda: probes.append(1) or False, warmup=0
+        )
+        assert name is None
+        assert ctl.started == ["combo"], "после WinDivert-сбоя подбор стоп"
+        assert len(probes) == 1, "пробы после сбоя запуска не нужны"
+        assert "WinDivert" in msg
+
     def test_select_app_mode_rejects_unknown_value(self, win):
         """13.10: макет слал «only» - выбор не применялся и «уезжал» на первый
         переключатель. Неизвестный режим игнорируется, state не портится."""

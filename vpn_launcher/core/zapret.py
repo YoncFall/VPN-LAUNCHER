@@ -5,6 +5,9 @@
 обхода DPI. winws запускается с одной из стратегий (zapret_presets),
 проверяются реальные сайты (Discord/YouTube), первая сработавшая
 сохраняется в state['zapretStrategy'] и остаётся работать.
+2.4.13 (10.12.2026): WinDivert занят другим драйвером (OpenNetLimit/Happ/
+античит) - winws падает с кодом 10. Вместо сырой строки и перебора всех 35
+стратегий: одна повторная попытка, понятное сообщение и стоп подбора.
 2.4.12 (09.12.2026): прежние стратегии снова просели - в PRESETS добавлены
 5 актуальных профилей zapret-discord-youtube 2.0.0 (ALT9/ALT11/ALT14/
 FAKE TLS AUTO ALT4/YouTube WS), переведённых на старый winws v72.13.
@@ -77,7 +80,23 @@ _PROBE_ATTEMPTS = 3  # повтор на URL: сеть «мигает» (anycast
 # (youtube) убит стабильно - проба возвращается после его попыток.
 WARMUP = 1.3  # окно старта winws: подхват WinDivert и поднятие фильтров
 
+# 2.4.13 (10.12.2026): WinDivert - общий драйвер. Если его уже держит другая
+# программа (OpenNetLimit, Happ, античит), winws падает с кодом 10 и сырым
+# текстом «windivert: error opening filter: The object is referenced...».
+# Пользователю это ни о чём не говорит, а автоподбор молча перебирал все 35
+# стратегий и врал «похоже на блокировку по IP/DNS». Теперь - понятный текст
+# и немедленный выход из подбора.
+_WINDIVERT_BUSY_HINT = (
+    "драйвер WinDivert занят другим приложением (например OpenNetLimit, "
+    "Happ или игра с античитом). Остановите его и перезагрузите ПК"
+)
+
 _CREATE_NO_WINDOW = 0x08000000
+
+
+def _is_windivert_busy(text: str) -> bool:
+    """WinDivert не дал открыть фильтр (занят/висит после другого драйвера)."""
+    return "windivert" in str(text).lower()
 
 
 def preset_names() -> list[str]:
@@ -327,38 +346,54 @@ class ZapretController:
         Возвращает False, если winws упал сразу (причина - в last_error:
         последняя строка winws.log, например «A copy of winws is already
         running with the same filter») - иначе сбой был бы невидим.
+
+        2.4.13: при занятом WinDivert одна повторная попытка через 1.5 с
+        (после штатной остановки драйвер иногда освобождается не сразу),
+        затем - человеческий текст вместо сырой строки winws.
         """
         self.last_error = ""
         if self.running():
             self.stop()
         args = [str(WINWS), *build_args(name)]
+
+        def spawn() -> subprocess.Popen:
+            # вывод winws (ошибки запуска без --debug печатаются именно туда)
+            # перенаправляем в файл - иначе он теряется без консоли
+            log_path = ZAPRET_DIR / "winws.log"
+            try:
+                logf = open(log_path, "w", encoding="utf-8", errors="replace")
+            except OSError:
+                logf = None
+            try:
+                return subprocess.Popen(
+                    args, cwd=str(BIN_DIR), creationflags=_CREATE_NO_WINDOW,
+                    stdout=logf, stderr=logf,
+                )
+            finally:
+                if logf is not None:
+                    logf.close()
+
         write_log(f"zapret: start strategy '{name}' ({len(args) - 1} args)")
-        # вывод winws (ошибки запуска без --debug печатаются именно туда)
-        # перенаправляем в файл - иначе он теряется без консоли
-        log_path = ZAPRET_DIR / "winws.log"
-        try:
-            logf = open(log_path, "w", encoding="utf-8", errors="replace")
-        except OSError:
-            logf = None
-        try:
-            self._proc = subprocess.Popen(
-                args, cwd=str(BIN_DIR), creationflags=_CREATE_NO_WINDOW,
-                stdout=logf, stderr=logf,
-            )
-        finally:
-            if logf is not None:
-                logf.close()
-        time.sleep(0.35)  # мгновенный крэш/ошибка аргументов - фиксируем
-        rc = self._proc.poll()
-        if rc is not None:
-            write_log(
-                f"zapret: winws '{name}' exited immediately (code {rc})"
-            )
+        for attempt in (1, 2):
+            self._proc = spawn()
+            time.sleep(0.35)  # мгновенный крэш/ошибка аргументов - фиксируем
+            rc = self._proc.poll()
+            if rc is None:
+                return True
             self.last_error = (
                 _winws_tail() or f"winws завершился сразу (код {rc})"
             )
-            return False
-        return True
+            if attempt == 1 and _is_windivert_busy(self.last_error):
+                write_log(
+                    "zapret: winws hit busy WinDivert - retry in 1.5 s"
+                )
+                time.sleep(1.5)
+                continue
+            break
+        write_log(f"zapret: winws '{name}' exited immediately")
+        if _is_windivert_busy(self.last_error):
+            self.last_error = _WINDIVERT_BUSY_HINT
+        return False
 
     def stop(self) -> None:
         """Остановить СВОЙ winws (сиротой при закрытии окна не оставляем)."""
@@ -406,9 +441,13 @@ def run_autotest(
     if preferred is not None:
         if not controller.running():
             try:
-                controller.start(preferred)
+                started = controller.start(preferred)
             except OSError as exc:
                 return None, f"Не удалось запустить winws: {exc}"
+            if started is False:
+                return None, (
+                    f"Обход DPI не запустился: {controller.last_error}"
+                )
         if progress:
             progress(f"Проверяю {preferred}...")
         time.sleep(warmup)
@@ -422,9 +461,11 @@ def run_autotest(
         write_log("zapret: baseline probe passed, no blocks visible")
         name = PRESETS[0]["name"]
         try:
-            controller.start(name)
+            started = controller.start(name)
         except OSError as exc:
             return None, f"Не удалось запустить winws: {exc}"
+        if started is False:
+            return None, f"Обход DPI не запустился: {controller.last_error}"
         return name, f"Блокировок не обнаружено - оставляю {name}"
 
     write_log("zapret: blocks detected, iterating strategies")
@@ -435,9 +476,26 @@ def run_autotest(
         if progress:
             progress(f"Подбор обхода: {i}/{total} ({preset['name']})...")
         try:
-            controller.start(preset["name"])
+            started = controller.start(preset["name"])
         except OSError as exc:
             write_log(f"zapret: start failed for {preset['name']}: {exc}")
+            continue
+        if started is False:
+            # 2.4.13: winws не встал (а не «не помог»). Если это WinDivert,
+            # остальные 34 стратегии упадут так же - не тратим минуты и
+            # говорим причину прямо.
+            if _is_windivert_busy(controller.last_error):
+                write_log(
+                    f"zapret: '{preset['name']}' failed to start: "
+                    f"WinDivert busy"
+                )
+                return None, (
+                    f"Обход DPI не запустился: {controller.last_error}"
+                )
+            write_log(
+                f"zapret: '{preset['name']}' failed to start: "
+                f"{controller.last_error}"
+            )
             continue
         time.sleep(warmup)
         if probe_fn():

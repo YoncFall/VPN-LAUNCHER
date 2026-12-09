@@ -3,7 +3,7 @@
 Переписка [VPN LAUNCHER BY @YoncFALL 1.0.6](https://github.com/YoncFall/VPN-LAUNCHER/tree/ps-1.0.6)
 на Python + PySide6. Старая PowerShell-версия сохранена в ветке `ps-1.0.6`
 и продолжает поддерживаться; эта ветка (`main`) — Python-версия, релиз
-**[v2.4.12](https://github.com/YoncFall/VPN-LAUNCHER/releases/latest)**
+**[v2.4.13](https://github.com/YoncFall/VPN-LAUNCHER/releases/latest)**
 (`VPN-LAUNCHER-Setup.exe` — установщик с удалалкой, `VPN-LAUNCHER.zip` — portable).
 
 ## Обход DPI — работает без подписок
@@ -290,6 +290,12 @@ winws (часть — профиль-в-профиль реплики пакет
   multidisorder по `sld`/`endhost`), новый `alt14`, авто-фейк `autotls4`
   и последний резерв `youtube-ws`. Все — на старом winws v72.13 (не
   winws2/Lua), поэтому работают без смены движка и раскладки `zapret\`.
+- С 2.4.13 (10.12.2026): WinDivert — общий драйвер, его может занять
+  другая программа (OpenNetLimit, Happ, игра с античитом). Раньше winws
+  падал с сырым «windivert: error opening filter», автоподбор молча
+  перебирал все 35 стратегий и писал ложное «блокировка по IP/DNS».
+  Теперь одна повторная попытка через 1.5 с и понятное сообщение:
+  остановите программу, держащую WinDivert, и перезагрузите ПК.
 
 Отклонение от PS 1.0.6: в PowerShell-версии обхода DPI не было — это
 новая возможность, паритета с 1.0.6 она не нарушает.
@@ -574,5 +580,5 @@ dev-окну. Установщик прогнан вживую: установк
 без остатка (папка/ярлыки/реестр чисты).
 
 **Windows-версия готова к публикации**: артефакты —
-`dist\VPN-LAUNCHER-2.4.12-Setup.exe` (одиночный установщик+удалалка) и
-`dist\VPN-LAUNCHER-2.4.12.zip` (portable с лицензиями).
+`dist\VPN-LAUNCHER-2.4.13-Setup.exe` (одиночный установщик+удалалка) и
+`dist\VPN-LAUNCHER-2.4.13.zip` (portable с лицензиями).
