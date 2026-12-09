@@ -25,6 +25,10 @@
 #   stun / tls_clienthello_4pda_to / tls_clienthello_max_ru
 #   (2.4.10, стратегии alt8/alt10/alt12/simplefake-alt2) - скопированы из
 #   zapret-discord-youtube 1.10.2; источник только читался.
+#   quic_initial_www_google_com_2/3 и tls_clienthello_www_google_com_2/3
+#   (2.4.12, стратегии alt9-2026/alt11-2026/alt14/autotls4) - скопированы
+#   из zapret-discord-youtube 2.0.0 (03.12.2026); источник только читался,
+#   хэши байт-в-байт совпадают.
 a14bff1df6234ea555d2e0c61b589f0707c0b12d6c9b7eeccda76012154996e8  winws.exe
 103104a52e5293ce418944725df19e2bf81ad9269b9a120d71d39028e821499b  cygwin1.dll
 c1e060ee19444a259b2162f8af0f3fe8c4428a1c6f694dce20de194ac8d7d9a2  WinDivert.dll
@@ -43,3 +47,7 @@ b7c2497496039c541f7337ac8536813f0a1cf52363ab2faa5213b7816d458813  stun2.bin
 9cd5469309780ca56c0bd97266524a48c7ee529d02c3179cfecb20b260a59641  stun.bin
 eefeaf09dde8d69b1f176212541f63c68b314a33a335eced99a8a29f17254da8  tls_clienthello_4pda_to.bin
 4ee0870abe0a0128600b0095189987ba1d210dae8bf963bc725aff49cf922624  tls_clienthello_max_ru.bin
+0a396c1cc4114927e543a708cb674cffcf8d88147df5f4871fd7d83d4a3fc1cd  quic_initial_www_google_com_2.bin
+790ebc8b60f2cf0c84ba6ed3c8ab2573353e4771fb44cb43185b7ef9ba372ce8  quic_initial_www_google_com_3.bin
+b307219d4729ca5b2a7de8b905fb896356b29d86163dd6eef06a4c0ea269cf55  tls_clienthello_www_google_com_2.bin
+05e92aa4d8648b0a9ed29cbab02cb9ac495cb84c07b321715207c13c80489cbc  tls_clienthello_www_google_com_3.bin

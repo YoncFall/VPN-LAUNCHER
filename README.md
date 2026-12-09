@@ -3,7 +3,7 @@
 Переписка [VPN LAUNCHER BY @YoncFALL 1.0.6](https://github.com/YoncFall/VPN-LAUNCHER/tree/ps-1.0.6)
 на Python + PySide6. Старая PowerShell-версия сохранена в ветке `ps-1.0.6`
 и продолжает поддерживаться; эта ветка (`main`) — Python-версия, релиз
-**[v2.4.6](https://github.com/YoncFall/VPN-LAUNCHER/releases/latest)**
+**[v2.4.12](https://github.com/YoncFall/VPN-LAUNCHER/releases/latest)**
 (`VPN-LAUNCHER-Setup.exe` — установщик с удалалкой, `VPN-LAUNCHER.zip` — portable).
 
 ## Обход DPI — работает без подписок
@@ -236,26 +236,31 @@ winws (часть — профиль-в-профиль реплики пакет
   стартует мгновенно, но сразу проверяется пробами: при провале
   автоподбор продолжается сам (лампа не врёт зелёным).
 - **ПКМ** — подобрать стратегию заново.
-- Автоподбор прогоняет 30 стратегий (`combo`, `alt11`, `alt13`, `alt2`,
-  `autotls`, `badseq`, `syndata`, `alt3`, `alt6`, `alt7`, `alt8`, `alt10`,
-  `alt12`, `general-alt`, `exp`, `faketls-auto`, `simplefake`,
-  `simplefake-alt`, `autotls-fake2`, `autotls-fake3` — 21 реплика рабочих
-  конфигураций zapret-discord(-youtube) 1.10.4 (20.10.2026), профиль-в-
-  профиль, включая их эталонные fake-пакеты: в 2.4.4 добавлены
+- Автоподбор прогоняет **35 стратегий**: 21 реплика рабочих конфигураций
+  zapret-discord(-youtube) 1.10.4 (20.10.2026), профиль-в-профиль, включая
+  их эталонные fake-пакеты (`combo`, `alt11`, `alt13`, `alt2`, `autotls`,
+  `badseq`, `syndata`, `alt3`, `alt6`, `alt7`, `alt8`, `alt10`, `alt12`,
+  `general-alt`, `exp`, `faketls-auto`, `simplefake`, `simplefake-alt`,
+  `simplefake-alt2`, `autotls-fake2`, `autotls-fake3`): в 2.4.4 добавлены
   `alt2`/`autotls`/`badseq`/`syndata` под инцидент Discord 08-10.11.2026
   (seqovl 652, автогенерация фейка из реального ClientHello, badseq и
-  SYN-данные), в 2.4.10 — варианты под SNI-блокировку YouTube
-  (`alt8`/`alt10`/`alt12`/`simplefake-alt2`/`autotls-fake2`/
-  `autotls-fake3`), в 2.4.11 — остальные восемь батников 1.10.4
-  (`general-alt`, `alt3`, `alt6`, `alt7`, `exp`, `faketls-auto`,
-  `simplefake`, `simplefake-alt`); ещё 9 собственных (`general`, `fake`,
-  `multisplit`, `disorder`, `disorder-fake`, `hostfakesplit`,
-  `fakedsplit`, `headsplit`, `repeats` — комбинации задокументированных
-  опций winws, каждая проверена штатным `winws --dry-run`)): winws
-  стартует, идут data-пробы Discord/YouTube
+  SYN-данные), в 2.4.10 — варианты под SNI-блокировку YouTube, в 2.4.11 —
+  остальные восемь батников 1.10.4; **5 свежих профилей 2.0.0**
+  (03.12.2026) — `alt9-2026`, `alt11-2026`, `alt14`, `autotls4`,
+  `youtube-ws` (Googlevideo-профиль, маркеры `sld`/`endhost`, zero4,
+  badseq/ts, YouTube WS на штатном `--wssize`); ещё 9 собственных
+  (`general`, `fake`, `multisplit`, `disorder`, `disorder-fake`,
+  `hostfakesplit`, `fakedsplit`, `headsplit`, `repeats` — комбинации
+  задокументированных опций winws, каждая проверена штатным
+  `winws --dry-run`): winws стартует, идут data-пробы Discord/YouTube
   (не TCP-хендшейк — заглушка соединения даёт ложный успех), первая
   сработавшая стратегия сохраняется в `state.json` (`zapretStrategy`) и
   остаётся работать. Если блокировок не видно — берётся базовая `combo`.
+  Пакет 2.0.0 перешёл на ядро zapret2 (winws2 + Lua); здесь взяты только
+  приёмы, которые понимает старый winws v72.13, поэтому `--lua-desync`,
+  `quic_upgrade` и wssize-компенсация не используются, а `youtube-ws`
+  собран на штатной `--wssize=1:1` и стоит последним (ниже скорость
+  загрузки, зато часто чинит «видео крутится вечно»).
 - Пробы 2.4.4: youtube.com, i.ytimg.com (превью), redirector.googlevideo.com
   (видеопоток), discord.com/api/v9/gateway, gateway.discord.gg,
   cdn.discordapp.com, updates.discord.com (DiscordUpdates), media.discordapp.net.
@@ -279,6 +284,12 @@ winws (часть — профиль-в-профиль реплики пакет
   вмешательства (`alt2`, `autotls`, `badseq`, `syndata`) и расширены пробы.
   Если провайдер режет Discord по IP/CDN, ни одна DPI-стратегия не поможет —
   тогда только VPN; лаунчер так и скажет вместо зелёной лампы.
+- С 2.4.12 (жалоба 09.12.2026, «прежние обходы снова просели»): добавлены
+  5 профилей из zapret-discord-youtube 2.0.0 (03.12.2026) — обновлённые
+  `alt9-2026`/`alt11-2026` (отдельный Googlevideo-профиль, zero4,
+  multidisorder по `sld`/`endhost`), новый `alt14`, авто-фейк `autotls4`
+  и последний резерв `youtube-ws`. Все — на старом winws v72.13 (не
+  winws2/Lua), поэтому работают без смены движка и раскладки `zapret\`.
 
 Отклонение от PS 1.0.6: в PowerShell-версии обхода DPI не было — это
 новая возможность, паритета с 1.0.6 она не нарушает.
@@ -563,5 +574,5 @@ dev-окну. Установщик прогнан вживую: установк
 без остатка (папка/ярлыки/реестр чисты).
 
 **Windows-версия готова к публикации**: артефакты —
-`dist\VPN-LAUNCHER-2.4.6-Setup.exe` (одиночный установщик+удалалка) и
-`dist\VPN-LAUNCHER-2.4.6.zip` (portable с лицензиями).
+`dist\VPN-LAUNCHER-2.4.12-Setup.exe` (одиночный установщик+удалалка) и
+`dist\VPN-LAUNCHER-2.4.12.zip` (portable с лицензиями).

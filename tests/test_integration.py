@@ -1472,13 +1472,15 @@ class TestZapret:
             return bool(self.started)
 
     def test_presets_packaged_and_valid(self):
-        """30 собственных стратегии (наши комбинации задокументированных
+        """35 собственных стратегии (наши комбинации задокументированных
         опций winws; 2.4.2: combo, alt11, alt13 - реплики пакета 1.10.4;
         2.4.4: alt2, autotls, badseq, syndata - реплики ALT2/ALT4/ALT5/
         FAKE TLS AUTO ALT3 того же пакета; 2.4.10: alt8, alt10, alt12,
         simplefake-alt2, autotls-fake2/3 - новые варианты 1.10.2;
         2.4.11: general-alt, alt3, alt6, alt7, exp, faketls-auto,
         simplefake, simplefake-alt - остальные батники 1.10.4;
+        2.4.12: alt9-2026, alt11-2026, alt14, autotls4, youtube-ws -
+        актуальные приёмы пакета 2.0.0 на старом winws;
         остальные 9 - наши): имена уникальны, combo первая, аргументы
         целые, winws и все упомянутые файлы запакованы (лежат на диске)."""
         from vpn_launcher.core.zapret import (
@@ -1491,7 +1493,7 @@ class TestZapret:
         from vpn_launcher.core.zapret_presets import PRESETS
 
         names = preset_names()
-        assert len(names) == 30 and len(set(names)) == 30
+        assert len(names) == 35 and len(set(names)) == 35
         assert names[0] == "combo"
         assert WINWS.exists()
         assert (BIN_DIR / "WinDivert64.sys").exists()
@@ -1538,6 +1540,8 @@ class TestZapret:
             "general-alt", "alt3", "alt6", "alt7", "exp", "faketls-auto",
             "simplefake", "simplefake-alt",
         }
+        # 2.4.12: актуальные профили 2.0.0 - 8 профилей (добавлен Googlevideo)
+        eight = {"alt9-2026", "alt11-2026", "alt14", "autotls4", "youtube-ws"}
         for preset in PRESETS:
             profiles: list[list[str]] = [[]]
             for a in preset["args"]:
@@ -1545,7 +1549,12 @@ class TestZapret:
                     profiles.append([])
                 else:
                     profiles[-1].append(a)
-            expected = 7 if preset["name"] in seven else 5
+            if preset["name"] in eight:
+                expected = 8
+            elif preset["name"] in seven:
+                expected = 7
+            else:
+                expected = 5
             assert len(profiles) == expected, preset["name"]
             for i, prof in enumerate(profiles):
                 assert any(a.startswith("--dpi-desync=") for a in prof), (
@@ -1695,7 +1704,13 @@ class TestZapret:
         from vpn_launcher.core.zapret import preset_names
         from vpn_launcher.core.zapret_presets import PRESETS
 
-        assert preset_names()[1:4] == ["alt2", "autotls", "badseq"]
+        assert preset_names()[1:5] == [
+            "alt9-2026", "alt11-2026", "alt14", "autotls4",
+        ]
+        names = preset_names()
+        for name in ("alt2", "autotls", "badseq"):
+            assert name in names, name
+        assert names.index("alt2") < names.index("autotls") < names.index("badseq")
         assert preset_names()[-1] == "syndata"
         by_name = {p["name"]: p["args"] for p in PRESETS}
 
@@ -1904,6 +1919,113 @@ class TestZapret:
         )
         assert "--dpi-desync-fake-tls=+0@{BIN}stun2.bin" in main_sfa
 
+    def test_release_2_4_12_presets_from_2_0_0(self):
+        """2.4.12 (09.12.2026): прежние стратегии снова просели - добавлены
+        актуальные приёмы zapret-discord-youtube 2.0.0 (03.12.2026),
+        переведённые на старый winws v72.13 (winws2/Lua не используются).
+        Проверяем отличительные механики: Googlevideo-профиль, маркеры
+        sld/endhost, zero4, badseq/ts и YouTube WS."""
+        from vpn_launcher.core.zapret import preset_names
+        from vpn_launcher.core.zapret_presets import PRESETS
+
+        names = preset_names()
+        for name in ("alt9-2026", "alt11-2026", "alt14", "autotls4",
+                     "youtube-ws"):
+            assert name in names, name
+        # новые идут сразу после combo, старые не разорваны
+        assert names[1:6] == [
+            "alt9-2026", "alt11-2026", "alt14", "autotls4", "alt2",
+        ]
+        assert names[-2:] == ["youtube-ws", "syndata"]
+        by_name = {p["name"]: p["args"] for p in PRESETS}
+
+        def profiles_of(name: str) -> list[list[str]]:
+            profs: list[list[str]] = [[]]
+            for a in by_name[name]:
+                if a == "--new":
+                    profs.append([])
+                else:
+                    profs[-1].append(a)
+            return profs
+
+        # ALT9 2.0.0: отдельный Googlevideo-профиль (4-й) с zero4 и
+        # multidisorder по маркерам sld/endhost
+        profs9 = profiles_of("alt9-2026")
+        assert len(profs9) == 8
+        video9 = profs9[3]
+        assert "--hostlist-domains=googlevideo.com" in video9
+        assert "--dpi-desync=fake,multidisorder" in video9
+        assert "--dpi-desync-split-pos=1,sld+2,midsld+2,endhost-3" in video9
+        assert "--dpi-desync-fake-tls=0x00000000" in video9
+        assert "--ip-id=zero" in video9
+        # YouTube-группа и основной список - проверенный hostfakesplit
+        assert (
+            "--dpi-desync-hostfakesplit-mod=host=www.google.com"
+            in profs9[4]
+        )
+        assert "--dpi-desync-fooling=ts,md5sig" in profs9[5]
+
+        # ALT11 2.0.0: seqovl 661/sferum с двойным фейком stun2+sferum,
+        # YouTube на zero4 + ClientHello#3 и seqovl 600
+        main11 = profiles_of("alt11-2026")[5]
+        assert "--dpi-desync-split-seqovl=661" in main11
+        assert (
+            "--dpi-desync-split-seqovl-pattern=+0@{BIN}tls_clienthello_www_sferum_ru.bin"
+            in main11
+        )
+        assert "--dpi-desync-fake-tls=+0@{BIN}stun2.bin" in main11
+        assert (
+            "--dpi-desync-fake-tls=+0@{BIN}tls_clienthello_www_sferum_ru.bin"
+            in main11
+        )
+        yt11 = profiles_of("alt11-2026")[4]
+        assert "--dpi-desync-split-seqovl=600" in yt11
+        assert "--dpi-desync-fake-tls=0x00000000" in yt11
+        assert (
+            "--dpi-desync-fake-tls=+0@{BIN}tls_clienthello_www_google_com_3.bin"
+            in yt11
+        )
+
+        # ALT14: медиа на авто-фейке + multidisorder 1,midsld, YouTube -
+        # zero4+ClientHello#2 с badseq, основной - stun2+sochi
+        media14 = profiles_of("alt14")[2]
+        assert "--dpi-desync=fake,multidisorder" in media14
+        assert "--dpi-desync-split-pos=1,midsld" in media14
+        assert "--dpi-desync-fake-tls-mod=rnd,dupsid,sni=www.google.com" in media14
+        yt14 = profiles_of("alt14")[4]
+        assert "--dpi-desync-fooling=badseq" in yt14
+        assert (
+            "--dpi-desync-fake-tls=+0@{BIN}tls_clienthello_www_google_com_2.bin"
+            in yt14
+        )
+        main14 = profiles_of("alt14")[5]
+        assert "--dpi-desync-fake-tls=+0@{BIN}stun2.bin" in main14
+        assert (
+            "--dpi-desync-fake-tls=+0@{BIN}tls_clienthello_sochi_park.bin"
+            in main14
+        )
+
+        # FAKE TLS AUTO ALT4: авто-фейк + seqovl 600 по sld,sld+3,endhost-1
+        yt4 = profiles_of("autotls4")[4]
+        assert "--dpi-desync-split-pos=sld,sld+3,endhost-1" in yt4
+        assert "--dpi-desync-split-seqovl=600" in yt4
+        assert "--dpi-desync-fake-tls-mod=rnd,dupsid,sni=www.google.com" in yt4
+        assert not any(
+            a.startswith("--dpi-desync-fake-tls=") for a in yt4
+        ), "autotls4 берёт фейк из реального ClientHello"
+
+        # YouTube WS: штатный wssize старого winws + multidisorder
+        ws = profiles_of("youtube-ws")[3]
+        assert "--hostlist-domains=googlevideo.com" in ws
+        assert "--wssize=1:1" in ws
+        assert "--ipcache-hostname=1" in ws
+        assert "--dpi-desync=multidisorder" in ws
+        # QUIC-фейк 2.0.0 (второй Initial google.com) запакован
+        assert (
+            "--dpi-desync-fake-quic=+0@{BIN}quic_initial_www_google_com_2.bin"
+            in profiles_of("alt9-2026")[0]
+        )
+
     def test_payloads_shape(self):
         """Наши fake-пакеты: TLS-запись, QUIC Initial ровно 1200, STUN 100,
         Discord Voice IP Discovery начинается с type 0x0001."""
@@ -1946,6 +2068,11 @@ class TestZapret:
             # v7 (24.11, 2.4.10): фейки новых стратегий из пакета 1.10.2
             "stun.bin", "tls_clienthello_4pda_to.bin",
             "tls_clienthello_max_ru.bin",
+            # v9 (09.12, 2.4.12): фейки пакета 2.0.0 (ALT9/ALT11/ALT14/ALT4)
+            "quic_initial_www_google_com_2.bin",
+            "quic_initial_www_google_com_3.bin",
+            "tls_clienthello_www_google_com_2.bin",
+            "tls_clienthello_www_google_com_3.bin",
         }
         for fname, digest in recorded.items():
             data = (BIN_DIR / fname).read_bytes()

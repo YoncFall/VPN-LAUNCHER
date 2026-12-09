@@ -81,6 +81,35 @@ v8 (02.12.2026) - ПОРТ ОСТАЛЬНЫХ СТРАТЕГИЙ ПАКЕТА 1.
   не понимает. GameFilter-профили по-прежнему не переносятся (игры идут
   через VPN/sing-box), новых fake-файлов не потребовалось.
 
+v9 (09.12.2026) - ОБНОВЛЕНИЕ ПОД ПАКЕТ 2.0.0 (03.12.2026):
+  Жалоба 09.12: у пользователей снова просели прежние стратегии. Пакет
+  zapret-discord-youtube 2.0.0 перешёл на ядро zapret2 (winws2 + Lua),
+  наш движок - bol-van winws v72.13, поэтому взяты только те приёмы
+  2.0.0, которые старый winws понимает (проверено по docs/readme.en.md
+  v72.13: маркеры split-pos sld/endhost, multidisorder, fake-tls 0xHEX,
+  ts/badseq-фулинг, wssize). Новые стратегии:
+    alt9-2026  - обновлённый ALT9: отдельный профиль Googlevideo
+                 (fake zero4 + multidisorder 1,sld+2,midsld+2,endhost-3),
+                 YouTube/медиа на hostfakesplit, основной озon.ru ts,md5sig;
+    alt11-2026 - обновлённый ALT11: основной на seqovl 661/sferum с
+                 двойным фейком (stun2+sferum) и ts, YouTube - zero4 +
+                 google-ClientHello 2/3 на seqovl 600;
+    alt14      - новая стратегия 2.0.0: медиа на fake+multidisorder
+                 (1,midsld), YouTube - zero4+google2 с badseq и
+                 multidisorder по sld/endhost, основной - stun2+sochi;
+    autotls4   - новая FAKE TLS AUTO ALT4: фейк из реального ClientHello
+                 + multidisorder, YouTube/медиа - multisplit seqovl 600
+                 по sld/endhost-1;
+    youtube-ws - отдельный режим YouTube WS (wssize=1:1 + multidisorder
+                 по googlevideo) - последний резерв, когда видео не
+                 грузится ни на одной обычной стратегии (2.0.0 включает
+                 его по умолчанию).
+  Фейки quic_initial_www_google_com_2/3 и tls_clienthello_www_google_com_2/3
+  скопированы из пакета 2.0.0 байт-в-байт (хэши в zapret/VERSION.txt).
+  winws2/Lua-стратегии 2.0.0 (--lua-desync, quic_upgrade, wssize-lua) не
+  переносятся: их наш бинарь не понимает; wssize-режим собран на штатной
+  опции старого winws.
+
 v4 (12.10.2026) - ФИКС ДЕМОК ЭКРАНА (Discord, ошибка 1007):
   Часть демонстраций экрана не грузилась с combo, хотя ALT9 грузил.
   Два расхождения с эталоном найдены и выровнены: (1) fake-файлы были
@@ -129,6 +158,14 @@ _FAKE_STUN2 = "+0@{BIN}stun2.bin"                           # STUN-пакет (1
 _FAKE_STUN = "+0@{BIN}stun.bin"                             # STUN-пакет (100B)
 _FAKE_4PDA = "+0@{BIN}tls_clienthello_4pda_to.bin"          # ClientHello 4pda.to (284B)
 _FAKE_MAXRU = "+0@{BIN}tls_clienthello_max_ru.bin"          # ClientHello max.ru (664B)
+# v9 (09.12.2026): фейки из zapret-discord-youtube 2.0.0 (03.12.2026)
+# для обновлённых ALT9/ALT11/ALT14/FAKE TLS AUTO ALT4; скопированы
+# байт-в-байт (хэши - в zapret/VERSION.txt)
+_FAKE_GGLE2 = "+0@{BIN}tls_clienthello_www_google_com_2.bin"  # ClientHello google.com (717B)
+_FAKE_GGLE3 = "+0@{BIN}tls_clienthello_www_google_com_3.bin"  # ClientHello google.com (600B)
+_QUIC_GGLE2 = "+0@{BIN}quic_initial_www_google_com_2.bin"     # QUIC Initial google.com (1250B)
+_QUIC_GGLE3 = "+0@{BIN}quic_initial_www_google_com_3.bin"     # QUIC Initial google.com (1200B)
+_ZERO4 = "0x00000000"  # 4 нулевых байта (blob zero4 из zapret2)
 # паттерн seqovl-наложения: любой валидный ClientHello (наш google)
 _SEQOVL_PATTERN = "+0@{BIN}tls-clienthello-google.bin"
 
@@ -1280,8 +1317,311 @@ def _simplefake_alt_chain() -> list[str]:
     )
 
 
+# --- v9 (09.12.2026): обновление под zapret-discord-youtube 2.0.0 ----------
+# Источник: батники 2.0.0 (03.12.2026) на ядре zapret2. Переносим только
+# приёмы, которые понимает наш winws v72.13: fake/fake-tls 0xHEX, ts и
+# badseq-фулинг, multidisorder/split-pos с маркерами sld/endhost, seqovl,
+# hostfakesplit, wssize. Lua-приёмы (--lua-desync, quic_upgrade,
+# wssize-компенсация) не переносятся - их старый бинарь не умеет.
+
+# QUIC 2.0.0: второй/третий Initial google.com вместо одного файла ALT9
+_QUIC_TECH_2026 = (
+    "--dpi-desync=fake",
+    "--dpi-desync-repeats=6",
+    f"--dpi-desync-fake-quic={_QUIC_GGLE2}",
+    f"--dpi-desync-fake-quic={_QUIC_GGLE3}",
+    "--ip-id=zero",
+)
+
+# голос 2.0.0 ALT14: к эталонному Discord-фейку добавлен QUIC-фейк
+_VOICE_TECH_2026 = (
+    "--dpi-desync=fake",
+    "--dpi-desync-repeats=5",
+    f"--dpi-desync-fake-discord={_QUIC_GGLE2}",
+    f"--dpi-desync-fake-discord={_FAKE_DISCORD}",
+)
+
+
+def _tls_alt9_video() -> tuple[str, ...]:
+    """ALT9 2.0.0: отдельный Googlevideo-профиль (видео YouTube)."""
+    return (
+        "--dpi-desync=fake,multidisorder",
+        "--dpi-desync-split-pos=1,sld+2,midsld+2,endhost-3",
+        "--dpi-desync-repeats=11",
+        "--dpi-desync-fooling=ts",
+        f"--dpi-desync-fake-tls={_ZERO4}",
+        "--ip-id=zero",
+    )
+
+
+def _tls_alt14_youtube(ip_id: bool = True) -> tuple[str, ...]:
+    """ALT14 2.0.0: zero4 + google-ClientHello#2, badseq + multidisorder."""
+    return (
+        "--dpi-desync=fake,multidisorder",
+        "--dpi-desync-split-pos=1,sld+2,midsld+2,endhost-3",
+        "--dpi-desync-repeats=11",
+        "--dpi-desync-fooling=badseq",
+        f"--dpi-desync-fake-tls={_ZERO4}",
+        f"--dpi-desync-fake-tls={_FAKE_GGLE2}",
+        *(["--ip-id=zero"] if ip_id else []),
+    )
+
+
+def _tls_alt14_media() -> tuple[str, ...]:
+    """ALT14 2.0.0: фейк из реального ClientHello + multidisorder 1,midsld."""
+    return (
+        "--dpi-desync=fake,multidisorder",
+        "--dpi-desync-split-pos=1,midsld",
+        "--dpi-desync-repeats=7",
+        "--dpi-desync-fooling=badseq",
+        "--dpi-desync-fake-tls-mod=rnd,dupsid,sni=www.google.com",
+        "--ip-id=zero",
+    )
+
+
+def _tls_alt14_main() -> tuple[str, ...]:
+    """ALT14 2.0.0: stun2 + sochi_park, badseq + multidisorder 1,midsld."""
+    return (
+        "--dpi-desync=fake,multidisorder",
+        "--dpi-desync-split-pos=1,midsld",
+        "--dpi-desync-repeats=6",
+        "--dpi-desync-fooling=badseq",
+        f"--dpi-desync-fake-tls={_FAKE_STUN2}",
+        f"--dpi-desync-fake-tls={_FAKE_SOCHI}",
+        f"--dpi-desync-fake-http={_FAKE_SOCHI}",
+    )
+
+
+def _tls_alt11_2026_media() -> tuple[str, ...]:
+    """ALT11 2.0.0: фейк google-ClientHello + seqovl 681 (медиа)."""
+    return (
+        "--dpi-desync=fake,multisplit",
+        "--dpi-desync-split-pos=1",
+        "--dpi-desync-split-seqovl=681",
+        f"--dpi-desync-split-seqovl-pattern={_FAKE_GGLE}",
+        "--dpi-desync-repeats=8",
+        "--dpi-desync-fooling=ts",
+        f"--dpi-desync-fake-tls={_FAKE_GGLE}",
+    )
+
+
+def _tls_alt11_2026_youtube(ip_id: bool = True) -> tuple[str, ...]:
+    """ALT11 2.0.0: zero4 + ClientHello#3, seqovl 600 по sld/endhost."""
+    return (
+        "--dpi-desync=fake,multisplit",
+        "--dpi-desync-split-pos=sld,sld+3,endhost-1",
+        "--dpi-desync-split-seqovl=600",
+        f"--dpi-desync-split-seqovl-pattern={_FAKE_GGLE3}",
+        "--dpi-desync-repeats=7",
+        "--dpi-desync-fooling=badseq",
+        f"--dpi-desync-fake-tls={_ZERO4}",
+        f"--dpi-desync-fake-tls={_FAKE_GGLE3}",
+        *(["--ip-id=zero"] if ip_id else []),
+    )
+
+
+def _tls_alt11_2026_main() -> tuple[str, ...]:
+    """ALT11 2.0.0: seqovl 661/sferum, двойной фейк stun2+sferum, ts."""
+    return (
+        "--dpi-desync=fake,multisplit",
+        "--dpi-desync-split-pos=1",
+        "--dpi-desync-split-seqovl=661",
+        f"--dpi-desync-split-seqovl-pattern={_FAKE_SFERUM}",
+        "--dpi-desync-repeats=8",
+        "--dpi-desync-fooling=ts",
+        f"--dpi-desync-fake-tls={_FAKE_STUN2}",
+        f"--dpi-desync-fake-tls={_FAKE_SFERUM}",
+        f"--dpi-desync-fake-http={_FAKE_SFERUM}",
+    )
+
+
+def _tls_autotls4_youtube(ip_id: bool = True) -> tuple[str, ...]:
+    """FAKE TLS AUTO ALT4 2.0.0: авто-фейк + seqovl 600 по sld/endhost."""
+    return (
+        "--dpi-desync=fake,multisplit",
+        "--dpi-desync-split-pos=sld,sld+3,endhost-1",
+        "--dpi-desync-split-seqovl=600",
+        f"--dpi-desync-split-seqovl-pattern={_FAKE_GGLE3}",
+        "--dpi-desync-repeats=8",
+        "--dpi-desync-fooling=badseq",
+        "--dpi-desync-fake-tls-mod=rnd,dupsid,sni=www.google.com",
+        *(["--ip-id=zero"] if ip_id else []),
+    )
+
+
+def _tls_autotls4_main() -> tuple[str, ...]:
+    """FAKE TLS AUTO ALT4 2.0.0: zero4 + ClientHello#3 + multidisorder."""
+    return (
+        "--dpi-desync=fake,multidisorder",
+        "--dpi-desync-split-pos=1,midsld",
+        "--dpi-desync-repeats=11",
+        "--dpi-desync-fooling=badseq",
+        f"--dpi-desync-fake-tls={_ZERO4}",
+        f"--dpi-desync-fake-tls={_FAKE_GGLE3}",
+        f"--dpi-desync-fake-http={_FAKE_SFERUM}",
+    )
+
+
+def _tls_youtube_ws() -> tuple[str, ...]:
+    """YouTube WS 2.0.0 (ws-disorder2): низкий wssize + multidisorder.
+
+    2.0.0 делает это Lua-профилем googlevideo с --in-range; на старом winws
+    то же даёт штатная --wssize=1:1 (hostlist фильтрует по IP-кэшу, а после
+    ClientHello wssize снимается автоматически). Профиль - последний резерв:
+    скорость загрузки видео ниже, зато часто чинит «крутится вечно».
+    """
+    return (
+        "--ipcache-hostname=1",
+        "--wssize=1:1",
+        "--dpi-desync=multidisorder",
+        "--dpi-desync-split-pos=1,sld+2,midsld+2,endhost-3",
+        "--ip-id=zero",
+    )
+
+
+def _suite_yt(
+    name: str,
+    *,
+    quic: tuple[str, ...],
+    voice: tuple[str, ...],
+    media: tuple[str, ...],
+    googlevideo: tuple[str, ...],
+    youtube: tuple[str, ...],
+    main: tuple[str, ...],
+) -> list[str]:
+    """Восемь самодостаточных профилей как в 2.0.0 ALT9/ALT11/ALT14.
+
+    Отличие от _suite (7 профилей): отдельный профиль Googlevideo.com -
+    именно он в 2.0.0 чинит прогрузку видео YouTube, когда обычная
+    youtube-группа (list-google) уже проходит, а ролики не играют.
+    """
+    return [
+        f"--comment=vpl-{name}",
+        *_WF,
+        # 1. QUIC 443
+        "--filter-udp=443",
+        "--filter-l7=quic",
+        *_HOSTS,
+        *_IPSET_EXCL,
+        *quic,
+        # 2. Discord-голос / STUN
+        "--new",
+        "--filter-udp=19294-19344,50000-50100",
+        "--filter-l7=discord,stun",
+        *voice,
+        # 3. discord.media на альт-портах
+        "--new",
+        "--filter-tcp=2053,2083,2087,2096,8443",
+        "--hostlist-domains=discord.media",
+        *_EXCLUDE,
+        *media,
+        # 4. Googlevideo (видео YouTube) - отдельный профиль 2.0.0
+        "--new",
+        "--filter-tcp=443",
+        "--filter-l7=tls",
+        "--hostlist-domains=googlevideo.com",
+        *_EXCLUDE,
+        *googlevideo,
+        # 5. Google/YouTube группа
+        "--new",
+        "--filter-tcp=443",
+        "--hostlist={LISTS}list-google.txt",
+        "--ip-id=zero",
+        *youtube,
+        # 6. Основной список (дискорд и прочее) 80+443
+        "--new",
+        "--filter-tcp=80,443",
+        *_HOSTS,
+        *_IPSET_EXCL,
+        *main,
+        # 7. ipset: QUIC по IP
+        "--new",
+        "--filter-udp=443",
+        "--ipset={LISTS}ipset-all.txt",
+        *_EXCL_IPSET,
+        *quic,
+        # 8. ipset: TCP 80/443/8443 по IP
+        "--new",
+        "--filter-tcp=80,443,8443",
+        "--ipset={LISTS}ipset-all.txt",
+        *_EXCL_IPSET,
+        *main,
+    ]
+
+
+def _alt9_2026_chain() -> list[str]:
+    """alt9-2026 = обновлённый «general (ALT9)» пакета 2.0.0."""
+    return _suite_yt(
+        "alt9-2026",
+        quic=_QUIC_TECH_2026,
+        voice=_VOICE_TECH_COMBO,
+        media=_hfs("www.google.com", "ts", 4),
+        googlevideo=_tls_alt9_video(),
+        youtube=_hfs("www.google.com", "ts", 4),
+        main=_hfs("ozon.ru", "ts,md5sig", 4),
+    )
+
+
+def _alt11_2026_chain() -> list[str]:
+    """alt11-2026 = обновлённый «general (ALT11)» пакета 2.0.0."""
+    return _suite_yt(
+        "alt11-2026",
+        quic=_QUIC_TECH_2026,
+        voice=_VOICE_TECH_COMBO,
+        media=_tls_alt11_2026_media(),
+        googlevideo=_tls_alt11_2026_youtube(),
+        youtube=_tls_alt11_2026_youtube(ip_id=False),
+        main=_tls_alt11_2026_main(),
+    )
+
+
+def _alt14_chain() -> list[str]:
+    """alt14 = новая стратегия «general (ALT14)» пакета 2.0.0."""
+    return _suite_yt(
+        "alt14",
+        quic=_QUIC_TECH_2026,
+        voice=_VOICE_TECH_2026,
+        media=_tls_alt14_media(),
+        googlevideo=_tls_alt14_youtube(),
+        youtube=_tls_alt14_youtube(ip_id=False),
+        main=_tls_alt14_main(),
+    )
+
+
+def _autotls4_chain() -> list[str]:
+    """autotls4 = «general (FAKE TLS AUTO ALT4)» пакета 2.0.0."""
+    return _suite_yt(
+        "autotls4",
+        quic=_QUIC_TECH_2026,
+        voice=_VOICE_TECH_COMBO,
+        media=_tls_autotls4_youtube(),
+        googlevideo=_tls_autotls4_youtube(),
+        youtube=_tls_autotls4_youtube(ip_id=False),
+        main=_tls_autotls4_main(),
+    )
+
+
+def _youtube_ws_chain() -> list[str]:
+    """youtube-ws = режим YouTube WS пакета 2.0.0 на штатном wssize."""
+    return _suite_yt(
+        "youtube-ws",
+        quic=_QUIC_TECH_COMBO,
+        voice=_VOICE_TECH_COMBO,
+        media=_hfs("www.google.com", "ts", 4),
+        googlevideo=_tls_youtube_ws(),
+        youtube=_hfs("www.google.com", "ts", 4),
+        main=_hfs("ozon.ru", "ts,md5sig", 4),
+    )
+
+
 PRESETS: list[dict] = [
     {"name": "combo",         "args": _combo_chain()},
+    # v9 (09.12.2026): свежие стратегии пакета 2.0.0 - сразу после combo,
+    # чтобы автоподбор пробовал актуальные приёмы раньше старых
+    {"name": "alt9-2026",     "args": _alt9_2026_chain()},
+    {"name": "alt11-2026",    "args": _alt11_2026_chain()},
+    {"name": "alt14",         "args": _alt14_chain()},
+    {"name": "autotls4",      "args": _autotls4_chain()},
     {"name": "alt2",          "args": _alt2_chain()},
     {"name": "autotls",       "args": _autotls_chain()},
     {"name": "badseq",        "args": _badseq_chain()},
@@ -1312,6 +1652,9 @@ PRESETS: list[dict] = [
     {"name": "fakedsplit",    "args": _chain("fakedsplit", _tls_fakedsplit())},
     {"name": "headsplit",     "args": _chain("headsplit", _tls_headsplit())},
     {"name": "repeats",       "args": _chain("repeats", _tls_repeats())},
+    # v9: YouTube WS - последний резерв (низкий wssize замедляет загрузку,
+    # но часто чинит видео там, где обычные стратегии уже проходят)
+    {"name": "youtube-ws",    "args": _youtube_ws_chain()},
     # v6: самый инвазивный (SYN-данные на весь IPv4 TCP) - последним,
     # чтобы обычные сайты не ломались, пока подбираются мягкие стратегии
     {"name": "syndata",       "args": _syndata_chain()},

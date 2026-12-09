@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
 """Проверка ВСЕХ стратегий winws через --dry-run (dev-tool).
 
-winws --dry-run сверяет параметры и выходит с кодом 0, НЕ требуя ни
-админ-прав, ни драйвера, ни трафика. Скрипт гоняет каждую стратегию из
-core.zapret_presets и падает (exit 1), если хоть одна не прошла.
+winws --dry-run сверяет параметры и выходит с кодом 0, НЕ трогая трафик
+и не поднимая драйвер. Запускать из консоли АДМИНИСТРАТОРА: манифест
+winws.exe требует повышения прав даже для проверки аргументов (без UAC
+процесс завершается с кодом 1 и пустым выводом). Скрипт гоняет каждую
+стратегию из core.zapret_presets и падает (exit 1), если хоть одна не
+прошла.
 
 Запуск из корня репозитория:
 
@@ -33,7 +36,7 @@ def _dry_run(name: str, workdir: Path) -> tuple[int, str]:
     bat = workdir / "run.bat"
     out = workdir / "out.txt"
     bat.write_text('@echo off\r\n%s > "%s" 2>&1\r\n' % (quoted, out),
-                   encoding="ascii", newline="")
+                   encoding="oem", newline="")
     r = subprocess.run(["cmd", "/c", str(bat)], cwd=str(WINWS.parent),
                        timeout=60)
     text = out.read_text(encoding="utf-8", errors="replace") if out.exists() \
@@ -42,6 +45,8 @@ def _dry_run(name: str, workdir: Path) -> tuple[int, str]:
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     failed = 0
     with tempfile.TemporaryDirectory() as td:
         work = Path(td)

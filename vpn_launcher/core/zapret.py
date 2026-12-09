@@ -5,6 +5,9 @@
 обхода DPI. winws запускается с одной из стратегий (zapret_presets),
 проверяются реальные сайты (Discord/YouTube), первая сработавшая
 сохраняется в state['zapretStrategy'] и остаётся работать.
+2.4.12 (09.12.2026): прежние стратегии снова просели - в PRESETS добавлены
+5 актуальных профилей zapret-discord-youtube 2.0.0 (ALT9/ALT11/ALT14/
+FAKE TLS AUTO ALT4/YouTube WS), переведённых на старый winws v72.13.
 2.4.10 (24.11): проба резолвит хосты через DoH - у провайдера UDP-DNS
 отравлен (youtube.com -> NXDOMAIN), и прежний getaddrinfo обрывал подбор
 до проверки стратегий.
